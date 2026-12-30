@@ -11,7 +11,7 @@ for m in geo['m']:
     if not len(p): continue
     tg=m['part'].split('@')[1] if '@' in m['part'] else ''; sts=[s for s in ('pui','std','uit') if tg in OK[s] and s in R]
     b=m['part'].split('@')[0]
-    if not(b in('0','c0','d0','w0s','w0e','w0w')): sts=sts[:1]
+    if not(b in('0','c0','d0','f0','w0s','w0e','w0w')): sts=sts[:1]
     pm=p.min(0);ps=np.maximum(np.ptp(p,axis=0),1e-6);um=u.min(0);us=np.maximum(np.ptp(u,axis=0),1e-6)
     e={'p':m['part'],'m':m['mat'],'v':len(p),'i':len(i),'o':pos,'pm':pm.round(5).tolist(),'ps':ps.round(6).tolist(),'um':um.round(5).tolist(),'us':us.round(6).tolist(),'s':sts}
     for c in range(3): add(np.round((p[:,c]-pm[c])/ps[c]*65535))

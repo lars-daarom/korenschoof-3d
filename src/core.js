@@ -75,8 +75,8 @@ function art(k) { const [c, g] = cv(512, 640); const P = [['#e9e4da', '#23262b',
 
 /* ---------- materialen ---------- */
 // size: hoeveel meter een textuurtegel beslaat. wood: nerf volgt de langste kant. ext: buitenmateriaal.
-export const uni = { uDay: { value: new THREE.Color(1, 1, 1) }, uLamp: { value: new THREE.Color(0, 0, 0) }, uOut: { value: 1 }, uAmb: { value: 0 } };
-export const MAT = {}; const DEF = {};
+export const uni = { uDay: { value: new THREE.Color(1, 1, 1) }, uLamp: { value: new THREE.Color(0, 0, 0) }, uOut: { value: 1 }, uAmb: { value: 0 }, uCut: { value: new THREE.Vector4(0, 0, 0, 0) }, uCutY: { value: new THREE.Vector4(0, 0, 0, 0) } };
+export const MAT = {}, MATW = {}; const DEF = {}; const LAAG = /^(wall|blue|taupe|sage|gtile|btile|brick|poche)$/;
 export function makeMaterials(aniso = 4) {
   reseed(7);
   const oak = woodTex('#8f6538', '#c79a63'), wal = woodTex('#3b2415', '#7a5133'), lOak = woodTex('#b89467', '#dcc199'), her = herringbone(), lin = weave('#cfc8bb', '#e9e4da'), fab = weave('#33353a', '#54575d', 256, 42), pk = weave('#a96f66', '#cb958b', 256, 48), bou = boucle('#b9afa0', '#ece5d8'), lea = noise(256, 4, 10);
@@ -100,17 +100,18 @@ export function makeMaterials(aniso = 4) {
     grass: { ...mottled('#66783f', '#8b9a58', 16, 5, 512), r: 1, size: 3, ext: 1 }, pave: { ...paving(), r: .95, size: 1.6, ext: 1 }, clinker: { ...clinker(), r: .95, size: 1.6, sizeV: 1.6, ext: 1 }, hedge: { c: '#3f5e30', r: .9, dbl: 1, ext: 1 }, tleaf: { c: '#62813f', r: .85, dbl: 1, ext: 1 }, xbark: { c: '#64523f', r: 1, ext: 1 }, conc: { c: '#9d9a93', r: .95, ext: 1 }, screed: { ...mottled('#9a9892', '#b4b1aa', 5, 5, 256), r: .8, size: 2 }, exterior2: { c: '#cfc9bd', r: 1, ext: 1 },
   });
   const tcache = new Map(), T = (c, srgb, d) => { if (!c) return null; const k = c; let t = tcache.get(k); if (!t) { t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; tcache.set(k, t); } return t; };
-  for (const [n, d] of Object.entries(DEF)) {
-    const m = new THREE.MeshStandardMaterial({ color: d.c || '#ffffff', roughness: d.r, metalness: d.m || 0, map: T(d.map, 1), bumpMap: T(d.bump), bumpScale: d.bs || 1, side: d.dbl ? THREE.DoubleSide : THREE.FrontSide });
+  for (const laag of [0, 1]) for (const [n, d] of Object.entries(DEF)) {
+    const lo = laag || LAAG.test(n), m = new THREE.MeshStandardMaterial({ color: d.c || '#ffffff', roughness: d.r, metalness: d.m || 0, map: T(d.map, 1), bumpMap: T(d.bump), bumpScale: d.bs || 1, side: d.dbl ? THREE.DoubleSide : THREE.FrontSide });
     if (d.op) { m.transparent = true; m.opacity = d.op; m.depthWrite = false; }
     if (d.glow) { m.emissive = new THREE.Color('#ffd9a0'); m.emissiveIntensity = 0; }
     m.name = n; m.userData = d;
     m.onBeforeCompile = s => { Object.assign(s.uniforms, uni);
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aG; varying vec3 vG; uniform vec3 uDay, uLamp; uniform float uAmb;`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvec4 gq = aG*aG*${EMAX.toFixed(1)}; vG = gq.rgb*uDay + gq.w*uLamp + uAmb;`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vG; uniform float uOut;`)
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aG; varying vec3 vG; varying vec3 vW; uniform vec3 uDay, uLamp; uniform float uAmb; uniform vec4 uCut, uCutY;`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvW = (modelMatrix*vec4(position,1.)).xyz; vec4 gq = aG*aG*${EMAX.toFixed(1)}; vG = gq.rgb*uDay + gq.w*uLamp + uAmb;`).replace('#include <project_vertex>', `#include <project_vertex>\n${!d.dbl && !d.op ? 'if(uCutY.w>.001 ' + (lo ? '' : '&& dot(vW.xz-uCut.xy,uCut.zw)>-.1') + ' && dot(normalize(normalMatrix*normal),mvPosition.xyz)>0.){ vec4 pc = mvPosition; pc.xyz *= 1.-' + (lo ? '.009' : '.0035') + '/length(pc.xyz); gl_Position = projectionMatrix*pc; }' : ''}`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vG; varying vec3 vW; uniform float uOut; uniform vec4 uCut, uCutY;`)
+        .replace('#include <clipping_planes_fragment>', `if(uCutY.w>.001){ float q = dot(vW.xz-uCut.xy,uCut.zw), lim = uCutY.x+mix(4.4, ${lo ? d.dbl && laag ? '-.1' : 'uCutY.y' : 'uCutY.z'}, smoothstep(.10,.13,q)*uCutY.w); if(vW.y>lim) discard; }\n#include <clipping_planes_fragment>`)
         .replace('#include <lights_fragment_end>', `vec3 LB = (viewMatrix*vec4(.38,.8,.46,0.)).xyz; iblIrradiance = vG*clamp(1.+.9*(dot(normal,LB)-dot(nonPerturbedNormal,LB)),.3,1.8); irradiance = vec3(0.);\n#include <lights_fragment_end>`)
-        .replace('#include <opaque_fragment>', (d.ext ? 'outgoingLight *= uOut;\n' : '') + '#include <opaque_fragment>'); };
-    m.customProgramCacheKey = () => 'gi' + (d.ext ? 1 : 0); MAT[n] = m;
+        .replace('#include <opaque_fragment>', (d.dbl || d.op ? '' : '#ifdef TONE_MAPPING\nif(uCutY.w>.001 && !gl_FrontFacing) outgoingLight = vec3(.52,.51,.49)/max(toneMappingExposure,.5);\n#endif\n') + (d.ext ? 'outgoingLight *= uOut;\n' : '') + '#include <opaque_fragment>'); };
+    m.customProgramCacheKey = () => 'gi' + (d.ext ? 1 : 0) + (lo ? 'l' + laag : 'h') + (d.dbl || d.op ? 'd' : ''); (laag ? MATW : MAT)[n] = m;
   }
   return MAT;
 }
@@ -118,7 +119,7 @@ export function albedo(n) { const d = DEF[n], c = new THREE.Color(d.c || '#fffff
 
 /* ---------- geometrie ---------- */
 export const parts = {}; let cur = null, mtx = new THREE.Matrix4(); const stack = [];
-export const part = n => { cur = parts[n] ||= {}; };
+let curN = ''; export const part = n => { curN = n; cur = parts[n] ||= {}; }; export const partNu = () => curN;
 export const at = (x, y, z, ry, f) => { stack.push(mtx); mtx = mtx.clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)); f(); mtx = stack.pop(); };
 const V = new THREE.Vector3(), N = new THREE.Vector3(), nm = new THREE.Matrix3();
 export function put(g, mat, m4 = null, grain = null, fit = null) { // geometrie toevoegen, uv op ware grootte
@@ -142,6 +143,7 @@ export function B(x0, x1, y0, y1, z0, z1, mat, o = {}) { // blok; r = afronding
   const w = x1 - x0, h = y1 - y0, d = z1 - z0, s = o.seg || SEG; if (w <= 0 || h <= 0 || d <= 0) return; let g;
   if (o.r) g = pillowG(w, h, d, { r: o.r, k: 1, m: Math.max(1, Math.min(14, Math.ceil(Math.max(w, h, d) / .25))) });
   else g = new THREE.BoxGeometry(w, h, d, ...[w, h, d].map(q => Math.min(80, Math.max(1, Math.ceil(q / s - .2)))));
+  if (o.weg) { const n = g.attributes.normal, ix = []; for (let i = 0; i < g.index.count; i += 3) { const a = g.index.getX(i), k = [n.getX(a), n.getY(a), n.getZ(a)]; if (!o.weg.some(([q, s]) => k[q] * s > .5)) ix.push(a, g.index.getX(i + 1), g.index.getX(i + 2)); } g.setIndex(ix); const used = [...new Set(ix)], re = new Map(used.map((v, i) => [v, i])), h = new THREE.BufferGeometry(); for (const q of ['position', 'normal', 'uv']) { const A = g.attributes[q], z = A.itemSize, f = new Float32Array(used.length * z); used.forEach((v, i) => { for (let c = 0; c < z; c++) f[i * z + c] = A.array[v * z + c]; }); h.setAttribute(q, new THREE.BufferAttribute(f, z)); } h.setIndex(ix.map(v => re.get(v))); g = h; } // vlakken weglaten die tegen een andere muurlaag liggen
   put(g, mat, T4((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), o.g);
 }
 export function weld(g) { const P = g.attributes.position, m = new Map(), re = [], p = []; for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map(v => Math.round(v * 2e4)).join(); let j = m.get(k); if (j === undefined) { j = p.length / 3; m.set(k, j); p.push(P.getX(i), P.getY(i), P.getZ(i)); } re.push(j); }
@@ -171,10 +173,10 @@ export function bush(cx, cy, cz, rx, ry, rz, n, s, mat, boxy) { // losse blaadje
   const b = cur[mat] ||= { p: [], n: [], u: [], i: [] }; for (let k = 0; k < n; k++) { let x, y, z; if (boxy) { x = rr(-1, 1); y = rr(-1, 1); z = rr(-1, 1); const f = rnd() * 3 | 0; if (f === 0) y = Math.sign(y) * rr(.85, 1.05); else z = Math.sign(z) * rr(.85, 1.08); if (y < -1) y = -1; } else { const t = rr(-1, 1), a = rr(0, 6.283), q = Math.sqrt(1 - t * t), R = Math.pow(rnd(), .28) * (1 + .15 * Math.sin(a * 3 + t * 5)); x = q * Math.cos(a) * R; y = t * R; z = q * Math.sin(a) * R; }
     const o = new THREE.Vector3(x, y + .25, z).normalize(), e = new THREE.Euler(rr(0, 6), rr(0, 6), rr(0, 6)), off = b.p.length / 3; for (const [u, v] of [[0, -1], [.55, 0], [0, 1], [-.55, 0]]) { const w = new THREE.Vector3(u * s, v * s, 0).applyEuler(e); b.p.push(cx + x * rx + w.x, cy + y * ry + w.y, cz + z * rz + w.z); b.n.push(o.x, o.y, o.z); b.u.push(u, v); } b.i.push(off, off + 1, off + 2, off, off + 2, off + 3); } }
 // muurlaag met openingen. ax: richting van de muur, p0..p1 dikte, a..b lengte, ops [{a,b,y0,y1}], sk: plintkant (+1/-1)
-export function wall(ax, p0, p1, a, b, y0, y1, ops, mat, sk = 0, top = null) {
-  const bx = (a0, a1, h0, h1) => { if (a1 - a0 < .004 || h1 - h0 < .004) return; ax === 'x' ? B(a0, a1, h0, h1, p0, p1, mat, { seg: .13 }) : B(p0, p1, h0, h1, a0, a1, mat, { seg: .13 }); };
+export function wall(ax, p0, p1, a, b, y0, y1, ops, mat, sk = 0, top = null, hid = 0) {
+  const bx = (a0, a1, h0, h1, vul) => { if (a1 - a0 < .004 || h1 - h0 < .004) return; const L = ax === 'x' ? 0 : 2, weg = []; if (hid) weg.push([2 - L, hid]); if (vul) weg.push([L, 1], [L, -1]); const o = { seg: .13, weg: weg.length ? weg : null }; ax === 'x' ? B(a0, a1, h0, h1, p0, p1, mat, o) : B(p0, p1, h0, h1, a0, a1, mat, o); };
   const os = (ops || []).filter(o => o.b > a && o.a < b).sort((u, v) => u.a - v.a), sb = (a0, a1) => { if (!sk || a1 - a0 < .03) return; const f = sk > 0 ? [p1, p1 + .014] : [p0 - .014, p0]; ax === 'x' ? B(a0, a1, y0, y0 + .07, f[0], f[1], 'white') : B(f[0], f[1], y0, y0 + .07, a0, a1, 'white'); };
-  let q = a, s = a; for (const o of os) { const A = Math.max(a, o.a), C = Math.min(b, o.b); bx(q, A, y0, y1); bx(A, C, y0, o.y0); bx(A, C, o.y1, y1); q = C; if (o.y0 < y0 + .05) { sb(s, A); s = C; } } bx(q, b, y0, y1); sb(s, b);
+  let q = a, s = a; for (const o of os) { const A = Math.max(a, o.a), C = Math.min(b, o.b); bx(q, A, y0, y1); bx(A, C, y0, o.y0, 1); bx(A, C, o.y1, y1, 1); q = C; if (o.y0 < y0 + .05) { sb(s, A); s = C; } } bx(q, b, y0, y1); sb(s, b);
   if (top) { ax === 'x' ? B(a, b, y1, y1 + .006, p0, p1, 'poche', { seg: 9 }) : B(p0, p1, y1, y1 + .006, a, b, 'poche', { seg: 9 }); }
 }
 export function warp(x0, x1, y0, topf, z0, z1, mat, botf) { const g = new THREE.BoxGeometry(x1 - x0, 1, z1 - z0, Math.max(1, Math.ceil((x1 - x0) / .16)), Math.max(1, Math.ceil((topf((x0 + x1) / 2) - y0) / .16)), Math.max(1, Math.ceil((z1 - z0) / .2 - .8))), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) + (x0 + x1) / 2, t = P.getY(i) + .5, lo = botf ? botf(x) : y0; P.setXYZ(i, x, lo + (topf(x) - lo) * t, P.getZ(i) + (z0 + z1) / 2); } put(g, mat); }

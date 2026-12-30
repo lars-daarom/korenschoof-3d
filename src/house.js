@@ -21,7 +21,7 @@ function win(s, o, off = 0) {
 // gevelvlak met binnenlaag (pleister), buitenlaag (steen), kozijnen en zwarte snijrand
 function facade(name, s, y0, y1, yi0, yi1, ops, paint = [], tag = '', off = 0, span = null) {
   part(name + tag); const [ax, p, q] = FL[s], P = p + off, z = ax === 'x', a0 = span ? span[0] : z ? 0 : T, b0 = span ? span[1] : z ? W : D - T, i0 = z ? T : a0, i1 = z ? W - T : b0;
-  const lay = (w0, w1, A, E, h0, h1, m, sk) => { const a = P + q * w0, b = P + q * w1; wall(ax, Math.min(a, b), Math.max(a, b), A, E, h0, h1, ops, m, sk); };
+  const lay = (w0, w1, A, E, h0, h1, m, sk) => { const hid = m === 'brick' ? -q : q; const a = P + q * w0, b = P + q * w1; wall(ax, Math.min(a, b), Math.max(a, b), A, E, h0, h1, ops, m, sk, null, hid); };
   let c = i0; for (const [u0, u1, m] of [...paint, [i1, i1, 'wall']]) { lay(-T, -.12, c, u0, yi0, yi1, 'wall', -q); if (u1 > u0) lay(-T, -.12, u0, u1, yi0, yi1, m, -q); c = u1; }
   lay(-.12, 0, z ? a0 : a0 - T, z ? b0 : span ? b0 : b0 + T, y0, yi1, 'brick');
   part('c' + name[1] + tag); lay(-.12, 0, z ? a0 : a0 - T, z ? b0 : span ? b0 : b0 + T, yi1, y1, 'brick'); part(name + tag);
@@ -30,15 +30,16 @@ function facade(name, s, y0, y1, yi0, yi1, ops, paint = [], tag = '', off = 0, s
 }
 function idoor(ax, p, a, b, y, h, kind = 'wit', hl = 0) { // binnendeur met kozijn
   const bx = (a0, a1, y0, y1, w, m, o) => ax === 'x' ? B(a0, a1, y0, y1, p - w, p + w, m, o) : B(p - w, p + w, y0, y1, a0, a1, m, o), blk = kind === 'staal', m = blk ? 'steel' : 'white', t = blk ? .035 : .05;
+  const vl = y < 1 ? 0 : y < 4 ? 1 : 2; part('f' + vl);
   bx(a, a + t, y, y + h, .062, m); bx(b - t, b, y, y + h, .062, m); bx(a + t, b - t, y + h - t, y + h, .062, m);
   const c = a + t + .004, d = b - t - .004, e = y + h - t - .004, l = hl ? c + .07 : d - .07;
-  const vl = y < 1 ? 0 : y < 4 ? 1 : 2; part('d' + vl);
+  part('d' + vl);
   if (blk) { for (const q of [c, d - .035]) bx(q, q + .035, y + .01, e, .018, m); for (const q of [y + .01, y + .75, y + 1.42, e - .035]) bx(c, d, q, q + .035, .018, m); bx((c + d) / 2 - .012, (c + d) / 2 + .012, y + .01, e, .016, m); bx(c, d, y + .03, e - .02, .003, 'sglass', { seg: 2 }); bx(l - .012, l + .012, y + .8, y + 1.3, .045, m); }
   else { bx(c, d, y + .008, e, .02, 'lacq'); bx(l - .01, l + .01, y + 1.0, y + 1.02, .06, 'steel'); const o = hl ? [l - .01, l + .12] : [l - .12, l + .01]; for (const s of [-1, 1]) ax === 'x' ? B(o[0], o[1], y + 1, y + 1.02, p + s * .055 - .008, p + s * .055 + .008, 'steel') : B(p + s * .055 - .008, p + s * .055 + .008, y + 1, y + 1.02, o[0], o[1], 'steel'); }
   part('' + vl);
 }
 // binnenmuur: twee lagen zodat elke kamer zijn eigen kleur heeft. m1 = kant van de lage coordinaat
-function iw(f, ax, p, a, b, doors = [], m1 = 'wall', m2 = 'wall', t = .1) { const h = 2.12, ops = doors.map(([u, v]) => ({ a: u, b: v, y0: F[f], y1: F[f] + h })), y1 = C[f]; wall(ax, p - t / 2, p, a, b, F[f], y1, ops, m1, -1, 1); wall(ax, p, p + t / 2, a, b, F[f], y1, ops, m2, 1, 1); doors.forEach(([u, v, k, hl]) => idoor(ax, p, u, v, F[f], h, k, hl)); }
+function iw(f, ax, p, a, b, doors = [], m1 = 'wall', m2 = 'wall', t = .1) { const h = 2.12, ops = doors.map(([u, v]) => ({ a: u, b: v, y0: F[f], y1: F[f] + h })), y1 = C[f]; wall(ax, p - t / 2, p, a, b, F[f], y1, ops, m1, -1, 1, 1); wall(ax, p, p + t / 2, a, b, F[f], y1, ops, m2, 1, 1, -1); doors.forEach(([u, v, k, hl]) => idoor(ax, p, u, v, F[f], h, k, hl)); }
 const HX = [2.97, 5.12], HZ = [3.05, 4.62];
 function slab(y0, y1, mt, mb, hole = true) { const r = hole ? [[T, W - T, HZ[1], D - T], [T, W - T, T, HZ[0]], [T, HX[0], HZ[0], HZ[1]], [HX[1], W - T, HZ[0], HZ[1]]] : [[T, W - T, T, D - T]];
   for (const [a, b, c, d] of r) { if (mt) B(a, b, y1 - .02, y1, c, d, mt, { seg: .13 }); if (mb) B(a, b, y0, y0 + .02, c, d, mb, { seg: .16 }); } }

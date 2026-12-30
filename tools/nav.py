@@ -7,7 +7,7 @@ def mask(fl,tags):
     for m in g['m']:
         b,_,t=m['part'].partition('@')
         if t not in tags or b[0]=='d' or b in('garden','shed','shedroof') or b[0]=='c' or m['mat'] in('curtain','glass','sheer'): continue
-        if not(b==str(fl) or (b[0]=='w' and b[1]==str(fl)) or (b in('rw','re') and fl==2)): continue
+        if not(b==str(fl) or b=='f'+str(fl) or (b[0]=='w' and b[1]==str(fl)) or (b in('rw','re') and fl==2)): continue
         p=f(m['p'],'f4').reshape(-1,3)[f(m['i'],'u4').reshape(-1,3)];p=p[(p[...,1].max(1)>y0)&(p[...,1].min(1)<y1)]
         if not len(p): continue
         L=max(np.linalg.norm(p[:,1]-p[:,0],axis=1).max(),np.linalg.norm(p[:,2]-p[:,0],axis=1).max());n=int(min(40,np.ceil(L/.04)))

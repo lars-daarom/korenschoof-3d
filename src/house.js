@@ -32,8 +32,10 @@ function idoor(ax, p, a, b, y, h, kind = 'wit', hl = 0) { // binnendeur met kozi
   const bx = (a0, a1, y0, y1, w, m, o) => ax === 'x' ? B(a0, a1, y0, y1, p - w, p + w, m, o) : B(p - w, p + w, y0, y1, a0, a1, m, o), blk = kind === 'staal', m = blk ? 'steel' : 'white', t = blk ? .035 : .05;
   bx(a, a + t, y, y + h, .062, m); bx(b - t, b, y, y + h, .062, m); bx(a + t, b - t, y + h - t, y + h, .062, m);
   const c = a + t + .004, d = b - t - .004, e = y + h - t - .004, l = hl ? c + .07 : d - .07;
+  const vl = y < 1 ? 0 : y < 4 ? 1 : 2; part('d' + vl);
   if (blk) { for (const q of [c, d - .035]) bx(q, q + .035, y + .01, e, .018, m); for (const q of [y + .01, y + .75, y + 1.42, e - .035]) bx(c, d, q, q + .035, .018, m); bx((c + d) / 2 - .012, (c + d) / 2 + .012, y + .01, e, .016, m); bx(c, d, y + .03, e - .02, .003, 'sglass', { seg: 2 }); bx(l - .012, l + .012, y + .8, y + 1.3, .045, m); }
   else { bx(c, d, y + .008, e, .02, 'lacq'); bx(l - .01, l + .01, y + 1.0, y + 1.02, .06, 'steel'); const o = hl ? [l - .01, l + .12] : [l - .12, l + .01]; for (const s of [-1, 1]) ax === 'x' ? B(o[0], o[1], y + 1, y + 1.02, p + s * .055 - .008, p + s * .055 + .008, 'steel') : B(p + s * .055 - .008, p + s * .055 + .008, y + 1, y + 1.02, o[0], o[1], 'steel'); }
+  part('' + vl);
 }
 // binnenmuur: twee lagen zodat elke kamer zijn eigen kleur heeft. m1 = kant van de lage coordinaat
 function iw(f, ax, p, a, b, doors = [], m1 = 'wall', m2 = 'wall', t = .1) { const h = 2.12, ops = doors.map(([u, v]) => ({ a: u, b: v, y0: F[f], y1: F[f] + h })), y1 = C[f]; wall(ax, p - t / 2, p, a, b, F[f], y1, ops, m1, -1, 1); wall(ax, p, p + t / 2, a, b, F[f], y1, ops, m2, 1, 1); doors.forEach(([u, v, k, hl]) => idoor(ax, p, u, v, F[f], h, k, hl)); }

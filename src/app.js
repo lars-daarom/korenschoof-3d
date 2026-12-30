@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gunzipSync } from 'fflate';
 import { makeMaterials, MAT, uni } from './core.js';
+import { Game } from './game.js';
 import { Glass, Thumb } from './glass.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 const $ = i => document.getElementById(i), c = $('c'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, PI = Math.PI;
@@ -13,14 +14,14 @@ const FY = [.12, 3.1, 6.1], K = [
   { id: 'hal', n: 'Hal', f: 0, r: [4.02, 6.3, 4.68, 6.3], e: [6.05, 5.3], k: [4.2, 1.15, 5.25], l: [5.1, 5.4], all: 1 },
   { id: 'toilet', n: 'Toilet', f: 0, r: [5.25, 6.3, 3.05, 4.57], e: [5.95, 4.45], k: [5.65, .55, 3.2], l: [5.75, 3.8] },
   { id: 'slaap1', n: 'Slaapkamer 1', f: 1, r: [.3, 3.25, .3, 4.25], e: [2.65, 3.95], k: [1.05, .7, 1.7], l: [1.7, 2.2] },
-  { id: 'bad', n: 'Badkamer', f: 1, r: [3.35, 6.2, .43, 2.85], e: [5.12, 1.93], k: [4.0, .72, .75], l: [4.8, 1.6] },
+  { id: 'bad', n: 'Badkamer', f: 1, r: [3.35, 6.2, .43, 2.85], e: [4.02, 1.32], k: [5.6, .45, 1.62], l: [4.8, 1.6] },
   { id: 'kind', n: 'Kinderkamer', f: 1, r: [.3, 3.25, 6.07, 10.3], e: [2.15, 6.35], k: [1.5, .75, 9.4], l: [1.75, 8.4] },
   { id: 'slaap3', n: 'Slaapkamer 3', f: 1, r: [3.35, 6.3, 6.07, 10.3], e: [4.75, 6.3], k: [4.85, .75, 9.4], l: [4.85, 8.4] },
   { id: 'overloop', n: 'Overloop', f: 1, r: [1.85, 6.3, 4.62, 5.97], e: [2.2, 5.5], k: [5.8, .9, 4.6], l: [4.1, 5.35], all: 1 },
   { id: 'gym', n: 'Homegym', f: 2, r: [.3, 6.3, 2.4, 7.35], e: [5.0, 4.95], k: [2.0, .8, 5.9], l: [2.9, 5.6], all: 1 },
   { id: 'werk', n: 'Werkkamer', f: 2, r: [.3, 6.3, 7.45, 10.3], e: [4.5, 7.75], k: [2.3, .75, 9.6], l: [3.2, 8.9], all: 1 },
   { id: 'was', n: 'Was en techniek', f: 2, r: [.3, 6.3, .3, 2.29], e: [3.3, 2.1], k: [1.6, .7, .4], l: [2.4, 1.3], all: 1 }];
-const S = { view: 'huis', room: null, back: 'pui', night: false, n: 0 }; let tour = 0;
+let game = null; const S = { view: 'huis', room: null, back: 'pui', night: false, n: 0 }; let tour = 0;
 
 /* ---------- renderer ---------- */
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', 'vec3 CustomToneMapping( vec3 color ) { vec3 c = AgXToneMapping( color ); c = mix( vec3( dot( c, vec3( .2126, .7152, .0722 ) ) ), c, 1.28 ); return clamp( pow( max( c, 0. ), vec3( 1.14 ) ) * 1.06, 0., 1. ); }');
@@ -51,11 +52,11 @@ function addMirrors() { // echte spiegeling in badkamer en toilet
 }
 /* ---------- zichtbaarheid en licht ---------- */
 const base = p => p.split('@')[0], tag = p => p.split('@')[1] || '';
-const fl = b => b === 'rw' || b === 're' ? 3 : /^c?\d/.test(b) ? +b.replace('c', '')[0] : b[0] === 'w' ? +b[1] : -1;
+const fl = b => b === 'rw' || b === 're' ? 3 : /^[cd]?\d/.test(b) ? +b.replace(/[cd]/, '')[0] : b[0] === 'w' ? +b[1] : -1;
 function vis() {
   const v = S.view, room = S.room && !fly.on; const all = !S.room ? false : S.room.all, f = S.view === 'huis' ? -1 : +v;
   const ca = new THREE.Vector3().subVectors(cam.position, orb.t), lo = ca.y / ca.length() < .985, dir = { n: -ca.z, s: ca.z, e: ca.x, w: -ca.x }, m = .12 * ca.length();
-  for (const p in P) { const b = base(p), g = P[p]; let on = OK[S.back].includes(tag(p)); if (on) { const q = fl(b);
+  for (const p in P) { const b = base(p), g = P[p]; let on = OK[S.back].includes(tag(p)); if (on && b[0] === 'd' && game?.on) on = false; if (on) { const q = fl(b);
     if (v === 'huis') on = true;
     else if (room) on = base(p) === 'garden' || b.startsWith('shed') || all || q === f || (q === 3 && f === 2);
     else { on = q === f && b[0] !== 'c'; if (b === 'shed') on = f === 0 && !(lo && ca.x > 0); if (on && b[0] === 'w') { const s = b[2]; if (lo && dir[s] > m) on = false; } } }
@@ -83,7 +84,7 @@ function light() { // n loopt van 0 (overdag) naar 1 (avond); daglicht en lampen
   S.night = n > .5; R.setClearColor(cA.set('#e3e6e8').lerp(cB.set('#15181c'), n), 1); document.documentElement.toggleAttribute('data-avond', S.night); $('maan').setAttribute('aria-pressed', S.night); $('izon').toggleAttribute('hidden', !S.night); $('imaan').toggleAttribute('hidden', S.night); $('uur').value = n * 100; $('uur').style.setProperty('--w', n * 100 + '%');
 }
 function env() { // spiegeling: buitenlucht, of een opname vanuit de kamer zelf
-  const room = S.room && !fly.on, key = (S.view === 'huis' ? 'huis' : room ? S.room.id + S.back : 'pop') + S.n.toFixed(2); if (!envs[key]) {
+  const room = S.room && !fly.on, key = (S.view === 'huis' ? 'huis' : room ? S.room.id + S.back : 'pop') + S.n.toFixed(game?.on ? 1 : 2); if (!envs[key]) {
     const ks = Object.keys(envs).filter(k => k !== 'basis' && envs[k].texture !== scene.environment); if (ks.length > 7) { envs[ks[0]].dispose(); delete envs[ks[0]]; }
     if (room) { scene.environment = envs['basis'].texture; scene.environmentIntensity = .15; const rt = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: false }), cc = new THREE.CubeCamera(.05, 150, rt), r = S.room.r; cc.position.set((r[0] + r[1]) / 2, FY[S.room.f] + 1.5, (r[2] + r[3]) / 2); const mv = mirrors.map(m => m[0].visible); mirrors.forEach(m => m[0].visible = false); cc.update(R, scene); mirrors.forEach((m, i) => m[0].visible = mv[i]); envs[key] = pm.fromCubemap(rt.texture); rt.dispose(); }
     else { const s = new THREE.Scene(); if (S.view === 'huis') { const k = sky.clone(); s.add(k); const g = new THREE.Mesh(new THREE.CircleGeometry(100, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color('#5d6349').lerp(new THREE.Color('#040506'), S.n) })); g.rotation.x = -PI / 2; g.position.y = -1; s.add(g); envs[key] = pm.fromScene(s, 0, .1, 200); } else { s.background = new THREE.Color(.55, .55, .56); for (const [x, y, z, w] of [[0, 6, 0, 5], [-6, 2, 3, 3]]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, w), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3, 3), side: 2 })); q.position.set(x, y, z); q.lookAt(0, 0, 0); s.add(q); } envs[key] = pm.fromScene(s, .04); } } }
@@ -101,7 +102,7 @@ let shift = 0; const shiftOf = () => clamp(eye.pitch, -.36, .36); // kleine kant
 function setHome() { const h = HOME(); orb.t.set(...h.t); orb.th = h.th; orb.ph = h.ph; orb.r = h.r; vel.a = vel.b = 0; }
 function place() { if (fly.on) return; if (S.room) { cam.position.copy(eye.p); cam.quaternion.copy(qRoom()); cam.fov = roomFov(); shift = shiftOf(); } else { cam.position.copy(orbPos()); cam.lookAt(orb.t); cam.fov = 40; shift = 0; } offset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }
 function offset() { // model midden in de vrije ruimte boven de bediening
-  const w = innerWidth, h = innerHeight, y = (w < 840 ? (S.room ? 40 : S.view === 'huis' ? 10 : 20) : 0) - Math.tan(shift) / Math.tan(cam.fov * PI / 360) * h / 2; cam.setViewOffset(w, h, 0, y, w, h); }
+  const w = innerWidth, h = innerHeight, y = (w < 840 ? (S.room ? 40 : S.view === 'huis' ? 10 : game?.on ? 62 : 20) : 0) - Math.tan(shift) / Math.tan(cam.fov * PI / 360) * h / 2; cam.setViewOffset(w, h, 0, y, w, h); }
 function glide(p1, q1, f1, ms, done) { if (calm) ms = 1; Object.assign(fly, { on: true, p0: cam.position.clone(), q0: cam.quaternion.clone(), f0: cam.fov, s0: shift, p1, q1, f1, ms, t: performance.now(), done }); ask(); }
 const qRoom = () => new THREE.Quaternion().setFromEuler(new THREE.Euler(eye.pitch - shiftOf(), eye.yaw, 0, 'YXZ'));
 const roomDef = r => S.back === 'uit' && r.u ? { ...r, ...r.u } : r;
@@ -111,17 +112,17 @@ function enter(r, swift) {
   if (was || !sameF || swift) { fade(() => { fly.on = false; place(); refresh(); }); } else { glide(eye.p.clone(), qRoom(), roomFov(), 1100, () => { place(); refresh(); }); refresh(); }
   tip(once('kijk') ? 'Sleep om rond te kijken, tik op de vloer om te lopen' : '', 1);
 }
-function show(v) { stopTour(); const from = S.room; S.view = v; S.room = null; fly.on = false; ui(); setHome(); const go = () => { place(); refresh(); }; from || true ? fade(go) : go(); if (v !== 'huis') tip(once('kamer') ? 'Tik op een kamer om naar binnen te gaan' : ''); else tip(''); }
+function show(v) { if (game?.on) { if (v === 'huis') return quit(); game.follow = false; game.closeMenu(); return floor(+v); } stopTour(); const from = S.room; S.view = v; S.room = null; fly.on = false; ui(); setHome(); const go = () => { place(); refresh(); }; from || true ? fade(go) : go(); if (v !== 'huis') tip(once('kamer') ? 'Tik op een kamer om naar binnen te gaan' : ''); else tip(''); }
 const seen = {}; const once = k => seen[k] ? false : (seen[k] = true);
 let tipT; function tip(t) { clearTimeout(tipT); const e = $('tip'); if (t) { e.textContent = t; tipT = setTimeout(() => tip(''), 4500); } e.classList.toggle('aan', !!t); busy(400); }
 let fadeT = 0, busyT = 0; const busy = ms => { busyT = Math.max(busyT, performance.now() + ms); ask(); };
 function fade(fn) { if (!calm && glass.a) { glass.hold(); fadeT = performance.now(); } fn(); busy(420); }
 const glass = new Glass(R), solid = matchMedia('(prefers-reduced-transparency:reduce),(prefers-contrast:more)').matches;
-document.querySelectorAll('[data-glas]').forEach(e => glass.add(e, e.closest('.onder') ? { alpha: () => +getComputedStyle(e.parentNode).opacity } : {})); const tabTh = new Thumb($('tabs'), calm), keusTh = new Thumb($('keus'), calm); glass.items.get($('tabs')).thumb = tabTh; keusTh.r = 20; glass.add($('blad'), { r: 36, z: 5, t: .06, thumb: keusTh });
+document.querySelectorAll('[data-glas]').forEach(e => glass.add(e, e.dataset.r ? { r: +e.dataset.r, z: 2, t: .07 } : e.closest('.onder') ? { alpha: () => +getComputedStyle(e.parentNode).opacity } : {})); const tabTh = new Thumb($('tabs'), calm), keusTh = new Thumb($('keus'), calm); glass.items.get($('tabs')).thumb = tabTh; keusTh.r = 20; glass.add($('blad'), { r: 36, z: 5, t: .06, thumb: keusTh });
 
 /* ---------- interface ---------- */
 const NF = ['Begane grond', 'Eerste etage', 'Zolder'], nl = v => v.toFixed(1).replace('.', ',');
-function ui() { document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.view)); const r = S.room; $('stap').hidden = !r; $('xrond').hidden = !tour && S.view !== 'huis'; $('trond').textContent = tour ? 'Stop rondleiding' : 'Start rondleiding'; $('irond').setAttribute('d', tour ? 'M6 4.500h10a1.500 1.500 0 0 1 1.500 1.500v10a1.500 1.500 0 0 1-1.500 1.500H6A1.500 1.500 0 0 1 4.500 16V6A1.500 1.500 0 0 1 6 4.500z' : 'M7 4.300v13.400c0 .8.900 1.300 1.600.9l10.300-6.700c.6-.4.600-1.300 0-1.700L8.600 3.400c-.7-.4-1.600.1-1.600.9z'); tabTh.to(document.querySelector(`#tabs [data-v="${S.view}"]`)); busy(700); $('titel').hidden = S.view !== 'huis'; $('terug').hidden = !r; if (r) { $('knaam').textContent = r.n; const q = roomDef(r).r; $('kmaat').textContent = r.f === 2 ? NF[2] : `${nl(q[1] - q[0])} × ${nl(q[3] - q[2])} m`; } labels.forEach(l => l.b.hidden = !!r || S.view !== String(l.r.f)); if (labels[0]) place(), pins(); }
+function ui() { document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.view)); const r = S.room; $('stap').hidden = !r; const G = !!game?.on; document.body.classList.toggle('speel', G); $('xrond').hidden = G || !!r && !tour; $('speel').hidden = !!tour; $('trond').textContent = tour ? 'Stop rondleiding' : 'Rondleiding'; $('irond').setAttribute('d', tour ? 'M6 4.500h10a1.500 1.500 0 0 1 1.500 1.500v10a1.500 1.500 0 0 1-1.500 1.500H6A1.500 1.500 0 0 1 4.500 16V6A1.500 1.500 0 0 1 6 4.500z' : 'M7 4.300v13.400c0 .8.900 1.300 1.600.9l10.300-6.700c.6-.4.600-1.300 0-1.700L8.600 3.400c-.7-.4-1.600.1-1.600.9z'); tabTh.to(document.querySelector(`#tabs [data-v="${S.view}"]`)); busy(700); $('titel').hidden = S.view !== 'huis'; $('spel').hidden = $('gpaneel').hidden = !G; $('terug').hidden = !r; if (r) { $('knaam').textContent = r.n; const q = roomDef(r).r; $('kmaat').textContent = r.f === 2 ? NF[2] : `${nl(q[1] - q[0])} × ${nl(q[3] - q[2])} m`; } labels.forEach(l => l.b.hidden = G || !!r || S.view !== String(l.r.f)); if (labels[0]) place(), pins(); }
 const labels = K.map(r => { const b = document.createElement('button'); b.innerHTML = '<span></span>'; b.firstChild.textContent = r.n; b.onclick = () => enter(r); $('labels').append(b); glass.add(b.firstChild, { z: -1, alpha: () => +getComputedStyle($('labels')).opacity }); return { r, b }; });
 const pv = new THREE.Vector3(); function pins() { if (S.room || S.view === 'huis') return; const w = innerWidth, h = innerHeight, done = []; for (const l of labels) { if (l.b.hidden) continue; pv.set(l.r.l[0], FY[l.r.f] + .9, l.r.l[1]).project(cam); let x = (pv.x + 1) / 2 * w, y = (1 - pv.y) / 2 * h; const bw = l.w ||= l.b.offsetWidth || 90; for (let k = 0; k < 6; k++) { const q = done.find(d => Math.abs(d.x - x) < (d.w + bw) / 2 + 2 && Math.abs(d.y - y) < 38); if (!q) break; y = q.y + (y >= q.y ? 38.5 : -38.5); } done.push({ x, y, w: bw }); x = clamp(x, bw / 2 + 4, w - bw / 2 - 4); l.b.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`; } }
 { // tabbalk: tikken of het glas onder je vinger verschuiven
@@ -147,9 +148,9 @@ $('rond').onclick = () => { if (tour) { stopTour(); return; } tour = 1; let i = 
 /* ---------- aanraken ---------- */
 const pts = new Map(); let pd = 0, pc = null, tap = null;
 const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }, mid = () => { const [a, b] = [...pts.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
-function pan(dx, dy) { const k = orb.r * .0011, s = Math.sin(orb.th), q = Math.cos(orb.th); orb.t.x = clamp(orb.t.x - (dx * q + dy * s) * k, -1, 12); orb.t.z = clamp(orb.t.z + (dx * s - dy * q) * k, -2, 12); }
+function pan(dx, dy) { if (game?.on) game.follow = false; const k = orb.r * .0011, s = Math.sin(orb.th), q = Math.cos(orb.th); orb.t.x = clamp(orb.t.x - (dx * q + dy * s) * k, -1, 12); orb.t.z = clamp(orb.t.z + (dx * s - dy * q) * k, -2, 12); }
 function turn(dx, dy) { if (S.room) { const k = .0042 / eye.z; eye.yaw += dx * k; eye.pitch = clamp(eye.pitch + dy * k, -1.2, 1.1); } else { orb.th -= dx * .007; orb.ph = clamp(orb.ph - dy * .006, .02, S.view === 'huis' ? 1.5 : 1.2); } }
-const zoom = f => { if (S.room) eye.z = clamp(eye.z / f, .8, 2.4); else orb.r = clamp(orb.r * f, S.view === 'huis' ? 11 : 5, 48); };
+const zoom = f => { if (S.room) eye.z = clamp(eye.z / f, .8, 2.4); else orb.r = clamp(orb.r * f, S.view === 'huis' ? 11 : game?.on ? 3.6 : 5, 48); };
 c.addEventListener('pointerdown', e => { if (e.button === 1 || e.button === 2) e.preventDefault(); c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); vel.a = vel.b = 0; tourV = 0; tap = pts.size === 1 ? [e.clientX, e.clientY, performance.now()] : null; if (pts.size === 2) { pd = gap(); pc = mid(); } if (tour) stopTour(); });
 c.addEventListener('pointermove', e => { const o = pts.get(e.pointerId); if (!o || fly.on) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 8) tap = null;
   if (pts.size === 1) { if ((e.buttons & 2 || e.shiftKey) && !S.room) pan(dx, dy); else { turn(dx, dy); vel.a = dx; vel.b = dy; vel.t = performance.now(); } } else if (pts.size === 2) { const d = gap(), m = mid(); zoom(pd / d); pd = d; if (!S.room) pan(m[0] - pc[0], m[1] - pc[1]); pc = m; } ask(); });
@@ -157,15 +158,29 @@ const up = e => { pts.delete(e.pointerId); if (tap && e.type === 'pointerup' && 
 c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', e => e.preventDefault());
 c.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -120, 120) * .0012)); ask(); }, { passive: false });
 c.addEventListener('dblclick', e => e.preventDefault());
-addEventListener('keydown', e => { if ($('blad').open || !/^Arrow|^[+=-]$|^Escape$/.test(e.key)) return; if (e.target.closest('#tabs,#labels') && !/Escape/.test(e.key)) return; e.preventDefault(); stopTour(); const k = e.key, s = 24; if (k === 'Escape') { if (S.room) show(S.view); return; } if (S.room && (k === 'ArrowUp' || k === 'ArrowDown')) { walk(eye.p.x - Math.sin(eye.yaw) * (k === 'ArrowUp' ? .5 : -.5), eye.p.z - Math.cos(eye.yaw) * (k === 'ArrowUp' ? .5 : -.5), 200); return; } if (k === 'ArrowLeft') turn(S.room ? s * 1.6 : -s, 0); if (k === 'ArrowRight') turn(S.room ? -s * 1.6 : s, 0); if (k === 'ArrowUp') turn(0, s); if (k === 'ArrowDown') turn(0, -s); if (k === '-') zoom(1.1); if (k === '+' || k === '=') zoom(.9); ask(); });
+addEventListener('keydown', e => { if ($('blad').open || !/^Arrow|^[+=-]$|^Escape$/.test(e.key)) return; if (e.target.closest('#tabs,#labels') && !/Escape/.test(e.key)) return; e.preventDefault(); stopTour(); const k = e.key, s = 24; if (k === 'Escape') { if (game?.on) game.closeMenu() || quit(); else if (S.room) show(S.view); return; } if (S.room && (k === 'ArrowUp' || k === 'ArrowDown')) { walk(eye.p.x - Math.sin(eye.yaw) * (k === 'ArrowUp' ? .5 : -.5), eye.p.z - Math.cos(eye.yaw) * (k === 'ArrowUp' ? .5 : -.5), 200); return; } if (k === 'ArrowLeft') turn(S.room ? s * 1.6 : -s, 0); if (k === 'ArrowRight') turn(S.room ? -s * 1.6 : s, 0); if (k === 'ArrowUp') turn(0, s); if (k === 'ArrowDown') turn(0, -s); if (k === '-') zoom(1.1); if (k === '+' || k === '=') zoom(.9); ask(); });
 const ray = new THREE.Raycaster(), inR = (r, x, z, m = 0) => { const q = roomDef(r).r; return x > q[0] + m && x < q[1] - m && z > q[2] + m && z < q[3] - m; };
 function hit(x, y) { if (S.view === 'huis' || fly.on) return; ray.setFromCamera({ x: x / innerWidth * 2 - 1, y: 1 - y / innerHeight * 2 }, cam); const f = +S.view;
+  if (game?.on) { const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -FY[f]), pv); game.tap(x, y, p && p.x > .2 && p.x < 6.4 && p.z > -1 && p.z < 10.4 ? { x: p.x, z: p.z } : null); return; }
   if (!S.room) { const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -FY[f] - .4), pv); if (p) { const r = K.find(r => r.f === f && inR(r, p.x, p.z)); if (r) enter(r); } return; }
   const os = []; for (const p in P) if (P[p].visible) for (const m of P[p].children) if (m.visible && !MAT[m.userData.mat].userData.glass) os.push(m); const h = ray.intersectObjects(os, false)[0]; if (!h || h.point.y > FY[f] + .06 || h.point.y < FY[f] - .1) return; const [wx, wz] = clear(h.point.x, h.point.z, os); walk(wx, wz, 700); }
 const dn = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
 function clear(x, z, os) { // niet in een tafel of stoel gaan staan: stap terug tot er vrije vloer is
   const y = FY[+S.view], dx = eye.p.x - x, dz = eye.p.z - z, L = Math.hypot(dx, dz) || 1, free = (a, b) => [[0, 0], [.24, 0], [-.24, 0], [0, .24], [0, -.24]].every(([u, v]) => { dn.set(new THREE.Vector3(a + u, y + 1.75, b + v), DOWN); const q = dn.intersectObjects(os, false)[0]; return q && q.point.y < y + .1; }); for (let s = 0; s < L; s += .22) { const a = x + dx / L * s, b = z + dz / L * s; if (free(a, b)) return [a, b]; } return [eye.p.x, eye.p.z]; }
 function walk(x, z, ms) { const f = +S.view, t = K.find(r => r.f === f && inR(r, x, z)); if (!t) return; if (t !== S.room) { S.room = t; ui(); refresh(); } const q = roomDef(t).r, m = .28; eye.p.x = clamp(x, q[0] + m, q[1] - m); eye.p.z = clamp(z, q[2] + m, q[3] - m); const keep = refresh; glide(eye.p.clone(), qRoom(), roomFov(), ms, null); fly.walk = 1; }
+
+/* ---------- speelstand ---------- */
+const PR = {}; function probe(f) { // gemiddeld gebakken licht per halve meter, zodat het gezin meekleurt met de kamer
+  const key = f + S.back; if (PR[key]) return PR[key]; const W = 15, HH = 26, a = new Float32Array(W * HH * 4), n = new Float32Array(W * HH); for (const p in P) { if (fl(base(p)) !== f || !OK[S.back].includes(tag(p))) continue; for (const m of P[p].children) { const D = MAT[m.userData.mat].userData; if (D.ext || D.op || D.glow || m.userData.mat === 'poche') continue; const q = m.geometry.attributes.position.array, g = (m.userData.gi[S.back] || Object.values(m.userData.gi)[0]).array; for (let i = 0; i < q.length / 3; i += 2) { const y = q[i * 3 + 1] - FY[f]; if (y < 0 || y > 2) continue; const u = q[i * 3] / .5 | 0, v = (q[i * 3 + 2] + 1.5) / .5 | 0; if (u < 0 || v < 0 || u >= W || v >= HH) continue; const c = v * W + u; n[c]++; for (let k = 0; k < 4; k++) { const z = g[i * 4 + k] / 65535; a[c * 4 + k] += Math.min(2.5, z * z * 9); } } } }
+  for (let c = 0; c < W * HH; c++) if (n[c] > 8) for (let k = 0; k < 4; k++) a[c * 4 + k] /= n[c]; for (let it = 0; it < 4; it++) for (let v = 0; v < HH; v++) for (let u = 0; u < W; u++) { const c = v * W + u; if (n[c] > 8) continue; let s = 0; const t = [0, 0, 0, 0]; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = u + i, y = v + j; if (x < 0 || y < 0 || x >= W || y >= HH || n[y * W + x] <= 8) continue; s++; for (let k = 0; k < 4; k++) t[k] += a[(y * W + x) * 4 + k]; } if (s) { for (let k = 0; k < 4; k++) a[c * 4 + k] = t[k] / s; n[c] = 9; } } return PR[key] = a; }
+function floor(f) { fade(() => { S.view = String(f); S.room = null; ui(); orb.t.y = FY[f] + .7; if (f === 2) orb.ph = Math.min(orb.ph, .4); if (game.follow && game.sel) { orb.t.x = game.sel.x; orb.t.z = game.sel.z; } place(); refresh(); }); }
+const dagLicht = m => { const h = m / 60, st = (a, b) => clamp((h - a) / (b - a), 0, 1), s = v => v * v * (3 - 2 * v); return clamp(1 - s(st(5.7, 7.6)) + s(st(17.2, 21.3)), 0, 1); };
+function speel() { stopTour(); shut(); if (!game) { game = new Game({ scene, S, R, cam, uni, glass, calm, ask, busy, tip, probe, floor, quit, dicht: (x, y, z) => { const o = new THREE.Vector3(x, y, z), v = o.clone().sub(cam.position), L = v.length(); dn.set(cam.position, v.normalize()); dn.far = L - .25; const os = []; for (const p in P) if (P[p].visible) for (const m of P[p].children) if (/^(wall|blue|taupe|sage|gtile|btile|brick|kgrey)$/.test(m.userData.mat)) os.push(m); const h = dn.intersectObjects(os, false).length > 0; dn.far = Infinity; return h; }, people: JSON.parse(new TextDecoder().decode(gunzipSync(Uint8Array.from(atob($('mensen').textContent), c => c.charCodeAt(0))))), follow: (e, dt) => { if (e.f !== +S.view && !game.wisselt) { game.wisselt = 1; floor(e.f); setTimeout(() => game.wisselt = 0, 500); return; } const k = 1 - Math.exp(-dt * 3.2); orb.t.x += (e.x - orb.t.x) * k; orb.t.z += (e.z - orb.t.z) * k; orb.t.y += (FY[+S.view] + .7 - orb.t.y) * k; } }); try { game.load(JSON.parse(localStorage.getItem('korenschoof-spel'))); } catch { } }
+  S.voor = S.n; game.on = true; game.g.visible = true; game.follow = true; game.sel = game.papa; S.view = String(game.sel.f); S.room = null; const p = innerWidth < innerHeight; fade(() => { orb.t.set(game.sel.x, FY[game.sel.f] + .7, game.sel.z); orb.th = -.3; orb.ph = .66; orb.r = p ? 12.5 : 11; S.n = dagLicht(game.min); ui(); place(); refresh(); game.avatars(); game.tick(1); game.hud(); game.panel(); }); if (once('spel')) tip('Tik op een rondje om iets te laten doen, of op de vloer om te lopen'); }
+function bewaar() { if (game) try { localStorage.setItem('korenschoof-spel', JSON.stringify(game.save())); } catch { } }
+function quit() { bewaar(); game.on = false; game.g.visible = false; game.closeMenu(); game.overlay(); S.n = S.voor ?? 0; S.view = 'huis'; S.room = null; fade(() => { ui(); setHome(); place(); refresh(); }); }
+$('speel').onclick = speel; addEventListener('pagehide', bewaar); setInterval(() => game?.on && bewaar(), 15000);
+let lichtT = 0; function speelTik(dt) { game.tick(dt); lichtT += dt; if (lichtT > 250) { lichtT = 0; const n = dagLicht(game.min); if (Math.abs(n - S.n) > .003) { S.n = n; light(); env(); } } dirty = true; }
 
 /* ---------- beeldlus ---------- */
 let last = 0, tail = 0;
@@ -175,12 +190,13 @@ function frame(t, force) {
   else if (!pts.size && (Math.abs(vel.a) > .1 || Math.abs(vel.b) > .1)) { turn(vel.a, vel.b); vel.a *= .92; vel.b *= .92; dirty = true; }
   if (tourV && !fly.on && !calm) { eye.yaw += dt * .00005; dirty = true; }
   if (tabTh.step(dt) | keusTh.step(dt) || t < busyT) { dirty = true; tail = 2; } else if (tail) { tail--; dirty = true; }
+  if (game?.on && !fly.on && dt > 0) speelTik(dt);
   if (!dirty && !force) return; dirty = false; place(); if (!S.room && S.view !== 'huis') vis(); pins();
-  const k = clamp((t - fadeT) / 380, 0, 1); glass.k = glass.k && k < 1 ? 1 - k * k * (3 - 2 * k) : 0; R.render(scene, cam); glass.draw(S.night, solid); if (glass.k) dirty = true;
+  const k = clamp((t - fadeT) / 380, 0, 1); glass.k = glass.k && k < 1 ? 1 - k * k * (3 - 2 * k) : 0; if (game?.on) game.overlay(); R.render(scene, cam); glass.draw(S.night, solid, game?.on); if (glass.k) dirty = true;
 }
 const loop = t => { frame(t); requestAnimationFrame(loop); };
-function size() { R.setSize(innerWidth, innerHeight, false); glass.size(innerWidth, innerHeight); tabTh.w = 0; cam.aspect = innerWidth / innerHeight; labels.forEach(l => l.w = 0); if (!S.room) { const h = HOME(); orb.r = h.r; } place(); ask(); }
+function size() { R.setSize(innerWidth, innerHeight, false); glass.size(innerWidth, innerHeight); tabTh.w = 0; cam.aspect = innerWidth / innerHeight; labels.forEach(l => l.w = 0); if (!S.room && !game?.on) { const h = HOME(); orb.r = h.r; } place(); ask(); }
 (async () => {
-  try { await document.fonts.ready; await tick(); makeMaterials(Math.min(8, R.capabilities.getMaxAnisotropy())); prog(55); await tick(); unpack(); prog(85); await tick(); addMirrors(); const s = new THREE.Scene(); s.background = new THREE.Color(.6, .6, .6); envs['basis'] = pm.fromScene(s); glass.size(innerWidth, innerHeight); setHome(); ui(); size(); refresh(); frame(performance.now(), true); $('laden').style.opacity = 0; setTimeout(() => $('laden').remove(), 520); busy(600); addEventListener('resize', size); requestAnimationFrame(loop); window.__k = { S, K, enter, show, refresh, orb, eye, R, scene, P, relight, place, ask, frame, light, get expo() { return expo; }, get outK() { return outK; }, mean, ui }; }
+  try { await document.fonts.ready; await tick(); makeMaterials(Math.min(8, R.capabilities.getMaxAnisotropy())); prog(55); await tick(); unpack(); prog(85); await tick(); addMirrors(); const s = new THREE.Scene(); s.background = new THREE.Color(.6, .6, .6); envs['basis'] = pm.fromScene(s); glass.size(innerWidth, innerHeight); setHome(); ui(); size(); refresh(); frame(performance.now(), true); $('laden').style.opacity = 0; setTimeout(() => $('laden').remove(), 520); busy(600); addEventListener('resize', size); requestAnimationFrame(loop); window.__k = { get game() { return game; }, speel, quit, S, K, enter, show, refresh, orb, eye, R, scene, P, relight, place, ask, frame, light, get expo() { return expo; }, get outK() { return outK; }, mean, ui }; }
   catch (e) { $('laadtekst').textContent = 'Het 3D-model kon niet laden. Open het bestand in een recente versie van Safari, Chrome of Edge.'; console.error(e); }
 })();

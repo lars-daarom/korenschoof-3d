@@ -83,6 +83,7 @@ export function makeMaterials(aniso = 4) {
   const pl = noise(256, 5, 6), plB = paint(256, (x, y, i) => { const v = 255 * pl[i]; return [v, v, v]; });
   Object.assign(DEF, {
     wall: { c: '#ece9e3', r: .95, bump: plB, bs: .25, size: 1.1 }, ceil: { c: '#f6f5f2', r: 1 }, blue: { c: '#b3cddd', r: .95, bump: plB, bs: .25, size: 1.1 }, taupe: { c: '#a39788', r: .95, bump: plB, bs: .3, size: 1.1 }, sage: { c: '#a3ab98', r: .95, bump: plB, bs: .3, size: 1.1 },
+    kgrey: { c: '#3f4246', r: .62, bump: plB, bs: .12, size: .9 }, kstone: { ...mottled('#36383c', '#4a4d51', 9, 5, 256), r: .42, size: 1.1 },
     poche: { c: '#2b2d31', r: 1 }, floor: { ...her, r: .52, bs: .6, size: 2, rot: 1 }, white: { c: '#f3f2ee', r: .45 }, lacq: { c: '#f5f4f1', r: .25 }, ceramic: { c: '#f8f8f6', r: .08 },
     oak: { ...oak, r: .55, bs: .5, size: 1.1, wood: 1 }, loak: { ...lOak, r: .6, bs: .4, size: 1.1, wood: 1 }, walnut: { ...wal, r: .48, bs: .4, size: 1.2, wood: 1 },
     black: { c: '#17181a', r: .5 }, steel: { c: '#141517', r: .38, m: .6 }, inox: { c: '#b9bcbf', r: .28, m: 1 }, blackglass: { c: '#060708', r: .06 }, screen: { c: '#050607', r: .12 },
